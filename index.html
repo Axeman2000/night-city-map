@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night City Loot Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&family=Barlow:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a fixer's street map: terse, useful mid-run, a little neon swagger.
+   IDEA: a glowing netrunner overlay of Night City you tap district by district.
+   PICTURE: an original schematic city (bay, districts, block grid, freeways, Badlands) with district markers and live "left to find" badges.
+   COLOUR and TYPE: night-blue ground in both themes, Samurai yellow dominant accent, cyan support, red for missables; Rajdhani titles, Barlow body.
+   LAYOUT: title + progress, then map (left) and district checklist (right); stacks to map, filters, list on phones. */
+:root{color-scheme:dark;--bg:#0b0d16;--card:#141826;--card2:#1b2033;--ink:#eef0f6;--mute:#9aa1b8;--line:#2a3048;--yel:#f3e600;--cyan:#35e0f0;--red:#ff4d6d;--grn:#5ee0a0;--org:#ffa24a;--vio:#b58cff;
+ --water:#0f2236;--land:#171b2a;--bad:#211d1a;--road:#2c3550}
+:root[data-theme=light]{color-scheme:dark}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Rajdhani,Barlow,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,50px);color:var(--yel)}
+.band{padding:clamp(18px,3vw,36px) max(4vw,14px);max-width:1280px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:14px 28px;align-items:end;justify-content:space-between;padding-bottom:12px}
+.sub{color:var(--mute);margin:6px 0 0;max-width:62ch}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-width:116px}
+.stat b{display:block;font:700 26px Rajdhani,sans-serif;line-height:1.1}
+.stat span{font-size:13px;color:var(--mute)}
+@media(max-width:600px){.stats{width:100%}.stat{flex:1;min-width:0;padding:8px 10px}.stat b{font-size:22px}}
+.meter{height:5px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden}.meter i{display:block;height:100%;transition:width .4s}
+.grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.mapbox{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;position:sticky;top:12px}
+@media(max-width:860px){.mapbox{position:static}}
+#map{width:100%;height:auto;display:block;border-radius:12px}
+.node{cursor:pointer}.node:focus{outline:none}
+.node .ring{fill:var(--card2);stroke:var(--cyan);stroke-width:3;transition:stroke-width .2s}
+.node:hover .ring,.node:focus-visible .ring{stroke:var(--yel);stroke-width:5}
+.node.on .ring{stroke:var(--yel);stroke-width:7}
+.node .lbl{font:700 25px Rajdhani,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:7px;stroke-linejoin:round;letter-spacing:.02em}
+.node .bdg{fill:var(--red)}.node .bdg.done{fill:var(--grn)}
+.node .bt{font:800 16px Barlow,sans-serif;fill:#111}
+.node .bdg + .bt{fill:#fff}.node .bdg.done + .bt{fill:#0b0d16}
+.lm{pointer-events:none}.lm text{font:600 15px Barlow,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+.maphint{font-size:13px;color:var(--mute);margin:8px 6px 2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.filters{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 14px Barlow,sans-serif;min-height:40px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.chip:focus-visible,.item input:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.search{width:100%;font:16px Barlow,sans-serif;min-height:44px;padding:8px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+select.search{cursor:pointer}
+.rhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:6px 0 4px}
+.rhead h2{font-size:30px;color:var(--yel)}.rhead small{color:var(--mute);white-space:nowrap}
+.blurb{color:var(--mute);margin:0 0 8px;font-size:15px}
+.cat{font:800 13px Barlow,sans-serif;margin:14px 0 4px;color:var(--mute)}
+.item{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;padding:10px 4px;border-top:1px solid var(--line)}
+.item input{width:22px;height:22px;margin:2px 0 0;accent-color:var(--grn);cursor:pointer}
+.item label{cursor:pointer}
+.item .t{font-weight:800}.item .d{font-size:15px;color:var(--mute);margin-top:2px}
+.item.done .t{text-decoration:line-through;opacity:.55}.item.done .d{opacity:.55}
+.tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.tag{font-size:13px;padding:1px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.tag.ref{color:var(--mute);border-color:var(--line)}
+.empty{color:var(--mute);padding:18px 4px}
+.foot{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px;font-size:13px;color:var(--mute)}
+.btn{font:600 14px Barlow,sans-serif;min-height:40px;padding:6px 14px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.confirm{display:none;gap:8px;align-items:center;flex-wrap:wrap}.confirm.show{display:flex}
+.glow{filter:drop-shadow(0 0 6px rgba(53,224,240,.55))}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="band">
+ <div class="top">
+  <div>
+   <h1>Night City Loot Map</h1>
+   <p class="sub">Cyberpunk 2077 + Phantom Liberty, patch 2.5. Tap a district to see what's there and tick things off as you find them. Your progress saves in this browser. "Ch." numbers point to the matching chapter in your walkthrough PDF.</p>
+  </div>
+  <div class="stats">
+   <div class="stat"><b id="sIc">0/0</b><span>Iconic weapons</span><div class="meter"><i id="mIc" style="background:var(--yel)"></i></div></div>
+   <div class="stat"><b id="sMi">0/0</b><span>Missables</span><div class="meter"><i id="mMi" style="background:var(--red)"></i></div></div>
+   <div class="stat"><b id="sAll">0/0</b><span>Everything</span><div class="meter"><i id="mAll" style="background:var(--cyan)"></i></div></div>
+  </div>
+ </div>
+
+ <div class="grid">
+  <div class="mapbox">
+   <svg id="map" viewBox="0 0 1000 1080" role="group" aria-label="Map of Night City districts"></svg>
+   <p class="maphint">Red badges count what's left in each district. The "Story jobs" marker holds items tied to quests rather than one spot.</p>
+  </div>
+  <div class="panel">
+   <div class="filters">
+    <input id="q" class="search" type="search" placeholder="Search weapons, quests, codes…" aria-label="Search">
+    <div class="row" id="cats" role="group" aria-label="Categories"></div>
+    <div class="row">
+     <select id="reg" class="search" style="flex:1 1 200px" aria-label="District"></select>
+     <button class="chip" id="hide" aria-pressed="false">Hide found</button>
+    </div>
+   </div>
+   <div id="head"></div>
+   <div id="list"></div>
+   <div class="foot">
+    <span id="saveNote">Progress saves automatically.</span>
+    <span><button class="btn danger" id="reset">Reset ticks</button>
+    <span class="confirm" id="conf"><span>Clear every tick?</span><button class="btn danger" id="yes">Yes, clear</button><button class="btn" id="no">Cancel</button></span></span>
+   </div>
+  </div>
+ </div>
+</div>
+
+<script>
+{
+const CATS={ic:['Iconic weapon','var(--yel)','Iconic weapons'],mi:['Missable','var(--red)','Missables'],qu:['Hidden quest','var(--vio)','Hidden quests'],car:['Free car','var(--org)','Free cars'],gear:['Upgrade','var(--grn)','Upgrades and cyberware'],se:['Secret','var(--cyan)','Secrets and Easter eggs']};
+const REG={
+ watson:{n:'Watson',x:420,y:300,b:'Your Act 1 home: Little China, Kabuki, Northside and the Arasaka Waterfront. The Heist missables are here.'},
+ westbrook:{n:'Westbrook',x:720,y:430,b:'Japantown, Charter Hill and North Oak. Clouds, Wakako, Kerry and the Arasaka Estate.'},
+ center:{n:'City Center',x:420,y:560,b:'Corpo Plaza and Downtown. Memorial Park, Arasaka Tower and some odd vending machines.'},
+ heywood:{n:'Heywood',x:395,y:715,b:'Wellsprings, Vista del Rey and The Glen. Padre, El Coyote Cojo and Skippy.'},
+ santo:{n:'Santo Domingo',x:690,y:760,b:'Arroyo and Rancho Coronado. Industrial parks, El Capitan and the 6th Street shooting contest.'},
+ pacifica:{n:'Pacifica',x:330,y:875,b:'Coastview and West Wind Estate. The Voodoo Boys, the Grand Imperial Mall and the rollercoaster.'},
+ dogtown:{n:'Dogtown',x:545,y:925,b:'Phantom Liberty. Walled off inside Pacifica: Harold, Mr. Hands, airdrops and ten hidden X-MOD2 weapons.'},
+ badlands:{n:'Badlands',x:850,y:180,b:'Everything outside the city: the landfill, the Aldecaldos, Rocky Ridge, the desert film set and Militech crates.'},
+ story:{n:'Story jobs',x:860,y:1000,b:'Items and choices tied to quests or endings rather than one place on the map.'}
+};
+// [region, cat, title, description, chapter]
+const D=[
+['watson','ic','Dying Night','Free iconic pistol from Wilson\'s gun shop in Megabuilding H10, right after The Rescue.','1'],
+['watson','ic','Fenrir','Iconic shock SMG. Side job Losing My Religion in Northside: on a table by the captive monk in the Maelstrom hideout.','1'],
+['watson','gear','NCPD Scanner Hustles','Quick, well-paid blue-marker crimes all over Watson. Best Act 1 money; one creator made 30,000+ eddies in about 20 minutes.','1'],
+['watson','qu','The Prophet\'s Song','Garry the Prophet near Viktor\'s clinic. Visit every few days, agree with him and donate (about 3 times).','1'],
+['watson','qu','Feed the cat','Shard in the hallway outside V\'s apartment. Put cat food in the bowl, wait a day, and Nibbles moves in.','1'],
+['watson','mi','Chaos, Sir John Phallustiff or Doom Doom','The Pickup at All Foods decides which one you can get: kill Royce (Chaos), side with Meredith (Sir John, via Venus in Furs), or let Dum Dum live and kill him at the Totentanz in Second Conflict (Doom Doom).','2'],
+['watson','mi','Kongou','Yorinobu\'s iconic pistol, on the nightstand by his bed in the Konpeki Plaza suite during The Heist.','3'],
+['watson','mi','Iguana egg','Konpeki suite, left of the entrance by the aquarium. Put it in the bowl at home early in Act 2; it takes weeks to hatch.','3'],
+['watson','mi','Tanto Nehan','Iconic throwing knife on Saburo Arasaka\'s body during The Heist.','3'],
+['watson','mi','Satori','Saburo\'s iconic katana. When Konpeki locks down, go up to the roof, kill the two guards and loot the AV.','3'],
+['watson','se','Sneaking back into Konpeki Plaza','Missed Heist loot? With double jump you can climb back in from the freeway above the Arasaka Waterfront (near California and Pershing). Search "Holy13 Konpeki" on YouTube for the route.','3'],
+['watson','ic','Lizzie','Iconic tech pistol in the basement of Lizzie\'s Bar (Kabuki), in the room next to Judy\'s office.','4'],
+['watson','ic','Scalpel','Katana reward for Big in Japan. Talk to Dennis at the Afterlife.','9'],
+['watson','ic','Buzzsaw and Psalm 11:6','Crafting specs from two "Suspected Organized Crime" bosses in Northside.','9'],
+['watson','ic','Johnny\'s Malorian Arms 3516','Chippin\' In: take it from Grayson on the Ebunike. Spare him for the Porsche keys too.','9'],
+['watson','ic','Ba Xing Chong','Adam Smasher\'s smart shotgun. After any ending, choose One more gig and open Smasher\'s office at the top of the Ebunike in the Northside docks.','14'],
+['watson','gear','Corrosion: Erebus or Canto','After Phantom Liberty (Reed path), take the Cerberus component to Yoko Tsuru at the Kabuki roundabout, then craft ONE: Erebus SMG or Militech Canto Mk.6.','12'],
+['watson','se','Dancing robot','Kabuki, near Creek Loop fast travel. Past a crashed car in a pool (with a cat), up the sewer path: repair the orange Kang Tao robot with enough Technical.','R'],
+['westbrook','mi','Cocktail Stick','Evelyn\'s iconic katana. Automatic Love, employees-only area of the Clouds VIP lounge. You can\'t return to Clouds.','5'],
+['westbrook','mi','Cottonmouth','Iconic club on the heart-shaped bed in Fingers\' clinic during The Space in Between.','5'],
+['westbrook','ic','Death and Taxes','Iconic pistol on the table in Maiko\'s office (Ex-Factor).','5'],
+['westbrook','ic','Tsumetogi','End of Pisces: from the display case or Hiromi\'s body.','5'],
+['westbrook','ic','Mox','Judy\'s shotgun. After Pyramid Song she texts about a gift: kitchen counter in her Japantown apartment.','5'],
+['westbrook','mi','Genjiroh (second copy) and Jinchu-Maru','Play It Safe (the parade): after the first sniper, the 21st-floor cell opens with code 2906. Loot Jinchu-Maru from Oda after the fight.','6'],
+['westbrook','ic','Genjiroh (Arasaka Estate)','On a desk in the Arasaka Estate in North Oak. You can break in any time in Act 2.','6'],
+['westbrook','qu','Coin Operated Boy','Brendan the vending machine at the Megabuilding H8 entrance in Japantown. Visit four separate times.','4'],
+['westbrook','ic','Sovereign','Crafting spec from the Japantown "Suspected Organized Crime" boss.','9'],
+['westbrook','ic','The Headsman','Crafting spec from the North Oak "Suspected Organized Crime" (Militech Minotaur robot).','9'],
+['westbrook','ic','Gold-Plated Baseball Bat','Kerry\'s band quest: after the argument at Denny\'s North Oak mansion, take it from the concrete pool.','9'],
+['westbrook','ic','Archangel','Kerry\'s gift at the end of A Like Supreme. Also helps the secret ending.','9'],
+['westbrook','gear','Kerry\'s villa stash','Drop down by the north wall of Kerry\'s villa for level-scaled loot (one creator found a Militech Apogee Sandevistan).','9'],
+['westbrook','ic','Byakko','Katana sent to your stash after all 9 of Wakako\'s gigs.','9'],
+['westbrook','qu','Clampdown (2.5)','After The Heist and two of Wakako\'s gigs, go near Wakako to trigger it. Rewards King\'s Coronation pistol, his outfit and a Kabuki X-MOD iconic.','13'],
+['center','ic','Guts','Rebecca\'s shotgun in Memorial Park, under the two hologram fish, in a bush behind three kneeling monks. Act 2.','4'],
+['center','qu','Bullets','Jinguji clothing store: chat with the clerk Zane and buy expensive clothes. Leave, wait, then return.','4'],
+['center','se','Killer vending machine','Drop down from the Ring Road fast travel point to four vending machines. Grab the cash about five times, not six. Save first.','R'],
+['center','se','Maelstrom heist scene','Militech building, south side: maintenance gate (Technical 15) with a guard wearing great shoes and the story of a Maelstrom robbery.','R'],
+['heywood','ic','La Chingona Dorada','Jackie\'s pistols. Send Jackie to his family after The Heist, do Heroes, then take them from the table at El Coyote Cojo about 24 hours later.','4'],
+['heywood','ic','Skippy','Side job Machine Gun, in a Heywood alley. Choose Stone Cold Killer and reach 100 kills to unlock Skippy\'s hidden ending.','4'],
+['heywood','car','Quadra Turbo-R V-Tech','Finish Padre\'s gig Life\'s Work; a follow-up gives you the car\'s location.','4'],
+['heywood','car','Jackie\'s ARCH','From Mama Welles in Act 2. Nomads with Technical 6 get the Tuned version with four tailpipes.','2'],
+['heywood','ic','Yinglong','Crafting spec from the Heywood (Wellsprings) "Suspected Organized Crime" boss. Great for netrunners.','9'],
+['heywood','ic','Seraph','Pistol sent to your stash after all 11 of Padre\'s gigs.','9'],
+['santo','ic','Divided We Stand','Side job Stadium Love: beat Walker\'s shooting score (about 44 of 46). Save first.','4'],
+['santo','ic','O\'Five','Beat on the Brat: Arroyo. With high Body, ask Buck to put up the rifle as the prize.','4'],
+['santo','ic','Prototype: Shingen Mark V','Shipping container 667 in Arasaka Industrial Park (booby-trapped with claymores).','6'],
+['santo','ic','Breakthrough','Crafting spec from the Santo Domingo "Suspected Organized Crime" boss. Shoots through walls with no charge.','9'],
+['santo','ic','Comrade\'s Hammer','Crafting spec from the Arroyo "Suspected Organized Crime" boss.','9'],
+['santo','ic','Sir John Phallustiff (spare)','Missed Meredith? Hugo carries one, on a ridge below the Dam viewpoint.','2'],
+['santo','ic','Bloody Maria','Shotgun sent to your stash after all of El Capitan\'s gigs.','9'],
+['santo','qu','The Highwayman','Garage behind Gunorama in Rancho Coronado East with a skeleton horse decal.','4'],
+['pacifica','mi','Love Rollercoaster','The Pacifica rollercoaster job. Do it BEFORE you start Automatic Love.','4'],
+['pacifica','ic','Butcher\'s Cleaver','M\'ap Tann Pèlen: after Placide carves a chicken in the shop basement, take it from the table.','8'],
+['pacifica','ic','Sasquatch\'s Hammer','I Walk the Line, Grand Imperial Mall: loot it from Sasquatch.','8'],
+['pacifica','ic','Moron Labe','Crafting spec from the West Wind Estate "Suspected Organized Crime" boss.','9'],
+['pacifica','ic','Headhunter','Buy it from the gym melee vendor in West Wind Estate.','9'],
+['pacifica','se','The Drowned Man','Pacifica pier: swim to the pillar for the last smuggler\'s cache (a Witcher 3 joke).','R'],
+['dogtown','gear','Harold\'s black market','Sells most missed base-game iconics (pricey). Not Phantom Liberty ones.','10'],
+['dogtown','gear','Permanent stat food','Market stalls: max Health (stall nearest the fast travel point), RAM recovery (netrunner shop next door), stamina (stall near Harold). About 12,000 each.','10'],
+['dogtown','gear','CDPR junk shop','Next to Harold: skill shards (+5,000 skill XP) and a perk point shard.','10'],
+['dogtown','gear','Chimera core','Loot it after the Chimera fight. Craft ONE iconic mod (Firecracker, Wall Puncher, smart, or Severance) or display it.','10'],
+['dogtown','qu','1R-ONC-LAD','Broken robot in an open container in the stadium market by the tank. Fix it for a photo scavenger hunt.','10'],
+['dogtown','ic','Hawk','Rosalind Myers\' rifle at the Kress Street hideout after Lucretia My Reflection.','10'],
+['dogtown','mi','Gris-Gris','Get the key card in Hands\' gig Treating Symptoms, then open the graffiti door (2nd level, Slider\'s hideout) in The Damned.','11'],
+['dogtown','mi','Rook','I\'ve Seen That Face Before: brush off Reed, hear the Cassel twins out, download Aurore\'s cache data. Stash code 941229.','11'],
+['dogtown','mi','Her Majesty, Rasetsu and NDI Osprey','Story iconics: Alex gives Her Majesty (Get It Together), Rasetsu comes from a Barghest soldier (You Know My Name), Osprey is under Alex\'s bar (Birds with Broken Wings).','11'],
+['dogtown','ic','Ogou','Treating Symptoms: loot the robot boss.','11'],
+['dogtown','ic','Carmen','Balls to the Wall: help Paco using Rogue, Panam or River.','11'],
+['dogtown','ic','Baby Boomer','Dazed and Confused: don\'t break Tulle\'s delusion.','11'],
+['dogtown','ic','Cheetah','No Easy Way Out: kill Angie (bad for Aaron).','11'],
+['dogtown','ic','Ol\' Reliable and Riskit','Shot by Both Sides: side with Bree and kill Dante to get both.','11'],
+['dogtown','ic','Ambition','Prototype in the Scraper: spare Hasan, meet him days later.','11'],
+['dogtown','ic','Pizdets','Spy in the Jungle: loot the boss.','11'],
+['dogtown','ic','Dezerter','The Man Who Killed Jason Foreman: spare Leon, then open his Addicted to Chaos stash.','11'],
+['dogtown','ic','Volkodav and Rosco','Waiting for Dodger: Volkodav is in a crate on a basement shelf; provoke and kill Dodger for Rosco.','11'],
+['dogtown','ic','Crimestopper','Heaviest of Hearts (after Firestarter): VIP room 6.','11'],
+['dogtown','ic','Hercules 3AX','Roads to Redemption (after Firestarter): lower levels near the firing range.','11'],
+['dogtown','ic','Mancinella','Run This Town (after the DLC): a gift from Mr. Hands.','11'],
+['dogtown','ic','Agaou, Raiju and Sparky','Bosses of Dogtown "Increased Criminal Activity" spots.','11'],
+['dogtown','ic','Achilles X-MOD2','Overpass across from the Pyramid: up the stairs past the Relic terminal, crouch-slide into the nook with Johnny\'s graffiti.','11'],
+['dogtown','ic','Baseball Bat X-MOD2','Near the Achilles, by a group of homeless people.','11'],
+['dogtown','ic','Kyubi X-MOD2','Bottom of the water across from the Golden Pacific fast travel point.','11'],
+['dogtown','ic','Cut-O-Matic X-MOD2','From Terra Cognita fast travel: up the stairs, past the metal arch, into the rocks.','11'],
+['dogtown','ic','Umbra X-MOD2','Sealed safehouse near Terra Cognita. Jump a motorcycle through the gap (save first).','11'],
+['dogtown','ic','Guillotine X-MOD2','Locked house in Longshore Stacks (Body or Technical).','11'],
+['dogtown','ic','Kappa X-MOD2','After Spy in the Jungle: building behind sheet metal (Body 10).','11'],
+['dogtown','ic','Claw X-MOD2','Top of the Pyramid: climb the scaffolding and neon signs.','11'],
+['dogtown','ic','MA70 HB X-MOD2','Wrecked AV near the Pyramid under sheet metal (Body 10).','11'],
+['dogtown','ic','Pozhar X-MOD2','1-4 AM only: climb the crane to a secret house party.','11'],
+['dogtown','ic','Airdrop iconics','Alabai, Borzaya, Laika and Taigan (NE tower of Montezuma\'s Throne) drop from scripted airdrops. Harold sells any you miss.','11'],
+['dogtown','se','Revenge robot','Longshore Stacks near The Man Who Killed Jason Foreman: repair the damaged Arasaka robot and watch what it does.','R'],
+['dogtown','mi','Somewhat Damaged loot','Reed path: iconic crowbar (Body 20 door), Erebus blueprint (Maintenance door, Technical 20), Canto blueprint (code 714212), and loot Cerberus at the end.','12'],
+['badlands','ic','Plan B','Dex\'s iconic pistol at his body in the landfill. Act 2.','4'],
+['badlands','car','Thorton Colby CX410 Butte','Desert film set at Jackie\'s dirt track (side job Dressed to Kill).','4'],
+['badlands','ic','Overwatch and Problem Solver','Riders on the Storm: Panam gives Overwatch; the Wraith "Hunter" by the camp entrance drops Problem Solver.','7'],
+['badlands','mi','I\'ll Fly Away (Stinger)','Mitch\'s funeral for Scorpion. Do it before With a Little Help from My Friends and Queen of the Highway.','7'],
+['badlands','ic','Widow Maker','Nash\'s rifle: kill him in Ghost Town, or refuse and loot him in Queen of the Highway.','7'],
+['badlands','car','Archer Quartz "Bandit"','Ghost Town: refuse to help Panam kill Nash and Rogue gives you this car.','7'],
+['badlands','car','Rayfield Caliburn','Rocky Ridge tunnels from Ghost Town, in a shipping container. Needs Street Cred 40.','7'],
+['badlands','ic','Crusher','South of Rocky Ridge, east of Dakota\'s place: burned Militech truck, a pit and two dead soldiers.','7'],
+['badlands','mi','Tinker Bell','The Hunt, Edgewood Farm: upstairs in the house outside the main building. No return.','9'],
+['badlands','ic','Blue Fang','Buy it from the melee vendor in Jackson Plains.','9'],
+['badlands','ic','Amnesty','Panam ending (We Gotta Live Together): hit 12 of 16 bottles with Cassidy.','14'],
+['badlands','se','The Final Discovery of Louis Torres','Far northwest of the film set: a campfire dance ends in a deadly sandstorm about 20 seconds after you arrive.','R'],
+['badlands','se','Buried alive','Between the Medeski fuel station and Sunset Motel: a revenge scene that nods to Far Cry 3.','R'],
+['badlands','gear','Sealed Militech container','Road south of the Medeski fuel station, past the pylon: Body 20 (14 with Gorilla Arms) for legendary components.','R'],
+['story','mi','Send Jackie to his family','End of The Heist. Unlocks Heroes and La Chingona Dorada.','3'],
+['story','mi','Save Takemura','Search and Destroy: after the crash go back left to the apartment.','6'],
+['story','gear','Reinforced Tendons','Double jump. Level 10, about 30,000 eddies at any ripperdoc. Top priority for every build.','1'],
+['story','ic','Errata','Disasterpiece: inside a forge in the scav warehouse where Evelyn was held. You can return later.','5'],
+['story','ic','Crash','River\'s gift on the water tower after his barbecue. Save Randy in The Hunt first.','9'],
+['story','ic','Apparition','Corpo only: side job War Pigs, kill Frank.','9'],
+['story','ic','Hyper-Critical','Side job Concrete Cage Trap.','9'],
+['story','ic','Lexington X-MOD2','Win Wilson\'s contest Shoot to Thrill.','4'],
+['story','mi','Save before Firestarter','Phantom Liberty splits: Songbird (Murphy\'s Law, Pariah, Quantum Tuner) or Reed (Wild Dog, Fang, Bald Eagle, Erebus or Canto).','12'],
+['story','ic','Murphy\'s Law and Pariah','Songbird path: mini-boss after the choice drops Murphy\'s Law; help her in The Killing Moon for Pariah.','12'],
+['story','gear','Quantum Tuner','Songbird path: help her, then skip time for From Her to Eternity.','12'],
+['story','ic','Wild Dog, Fang and Bald Eagle','Reed path: the boss at the end of Firestarter drops all three.','12'],
+['story','car','Quadra Sport R-7 "Charon"','Reed path, after Who Wants to Live Forever: Ashley\'s text starts Moving Heat. Stay hidden in the truck.','12'],
+['story','car','Johnny\'s Porsche 911','Chippin\' In: keys from Grayson.','9'],
+['story','mi','Don\'t threaten the Us Cracks','Kerry\'s I Don\'t Wanna Hear It. Keeps Every Breath You Take available.','9'],
+['story','mi','Save before Nocturne Op55N1','Point of no return. After the credits you come back here to try other endings.','14'],
+['story','ic','Prejudice, Pride and Caretaker\'s Spade','Johnny and Rogue ending: Rogue gives Prejudice, Pride lies where she falls after Smasher, the Spade leans on rocks in the tower jungle. Choose One more gig to keep them.','14'],
+['story','qu','Every Breath You Take','Late Kerry quest (Blue Moon\'s stalker), if you were nice to the Us Cracks.','9'],
+['story','qu','Night City Tours and new tarot (2.5)','Night City Tours quests plus 12 new Minor Arcana tarot cards to find for Misty.','13'],
+];
+const items=D.map((r,i)=>({id:'n'+i+'_'+r[2].replace(/[^a-z]/gi,'').slice(0,10),r:r[0],c:r[1],t:r[2],d:r[3],ch:r[4]}));
+
+let done={};try{done=JSON.parse(localStorage.getItem('ncmap')||'{}')}catch(e){document.getElementById('saveNote').textContent='Progress can\'t be saved in this browser view.'}
+const save=()=>{try{localStorage.setItem('ncmap',JSON.stringify(done))}catch(e){}};
+let cur='watson',on=new Set(Object.keys(CATS)),hide=false,q='';
+const $=id=>document.getElementById(id);
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- map drawing ----------
+const POLY={
+ watson:'230,160 470,110 640,150 600,330 560,470 430,500 300,470 220,330',
+ westbrook:'640,150 760,250 820,390 800,560 700,600 600,560 560,470 600,330',
+ center:'300,470 430,500 560,470 600,560 560,620 470,640 330,630 290,560',
+ heywood:'290,560 330,630 470,640 560,620 520,760 450,820 360,820 310,720',
+ santo:'560,620 600,560 700,600 800,560 860,700 830,880 700,900 560,870 520,760',
+ pacifica:'230,820 360,820 450,820 520,760 560,870 590,960 480,1030 330,1010 220,930',
+ dogtown:'470,850 560,870 590,960 520,1000 450,960 440,890'
+};
+const rng=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(7);
+function inPoly(x,y,pts){let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const[xi,yi]=pts[i],[xj,yj]=pts[j];if(((yi>y)!=(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi))c=!c}return c}
+function blocks(key){const pts=POLY[key].split(' ').map(p=>p.split(',').map(Number));let o='';
+ const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);
+ for(let y=Math.min(...ys)+8;y<Math.max(...ys)-8;y+=22)for(let x=Math.min(...xs)+8;x<Math.max(...xs)-8;x+=22){
+  if(!inPoly(x+7,y+7,pts)||rng()<.18)continue;const w=10+rng()*8,h=10+rng()*8,l=rng();
+  o+=`<rect x="${x.toFixed(0)}" y="${y.toFixed(0)}" width="${w.toFixed(0)}" height="${h.toFixed(0)}" fill="${l>.93?'#3a4670':l>.7?'#2a3150':'#222842'}"/>`}
+ return o}
+const TALL=[[490,600],[530,590],[470,615],[545,615],[515,560]];
+const ROADS=['M200 140 Q420 360 470 640 T520 1060','M640 150 Q600 420 560 560 Q520 760 520 900','M230 330 L820 390','M290 560 L860 700','M330 630 L330 1000','M600 560 L1000 500','M560 870 L1000 980','M470 110 L560 0','M830 880 L980 1080'];
+function drawMap(){
+ const L=[];
+ L.push('<rect width="1000" height="1080" fill="var(--bad)"/>');
+ // bay
+ L.push('<path d="M0 0 H200 Q230 160 220 330 Q190 520 280 560 Q230 700 230 820 Q170 940 200 1080 H0Z" fill="var(--water)"/>');
+ L.push('<g fill="none" stroke="#1b3a58" stroke-width="2" opacity=".6"><path d="M30 120 q40 -10 80 0"/><path d="M60 400 q40 -10 80 0"/><path d="M40 700 q40 -10 80 0"/><path d="M70 950 q40 -10 80 0"/></g>');
+ // badlands texture
+ L.push('<g fill="#2c2620" opacity=".9">'+Array.from({length:70},()=>{const x=rng()*1000,y=rng()*1080;return `<ellipse cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" rx="${(8+rng()*22).toFixed(0)}" ry="${(3+rng()*6).toFixed(0)}"/>`}).join('')+'</g>');
+ // landfill & solar
+ L.push('<g opacity=".8"><ellipse cx="720" cy="60" rx="70" ry="28" fill="#3a3226"/><text x="720" y="20" text-anchor="middle" font-size="14" fill="#8e8572" font-family="Barlow">landfill</text></g>');
+ L.push('<g fill="#203048" stroke="#35506f">'+Array.from({length:10},(_,i)=>`<rect x="${840+(i%5)*26}" y="${960+Math.floor(i/5)*22}" width="22" height="14"/>`).join('')+'</g>');
+ // districts
+ for(const k in POLY){const col=k==='dogtown'?'#1c1a24':'var(--land)';
+  L.push(`<polygon points="${POLY[k]}" fill="${col}" stroke="${k==='dogtown'?'var(--red)':'#3b4568'}" stroke-width="${k==='dogtown'?4:2}" ${k==='dogtown'?'stroke-dasharray="10 6"':''}/>`);
+  L.push(`<g>${blocks(k)}</g>`)}
+ // roads
+ L.push('<g fill="none" stroke="var(--cyan)" stroke-width="3" opacity=".35" class="glow">'+ROADS.map(d=>`<path d="${d}"/>`).join('')+'</g>');
+ // corpo plaza towers + stadium + pyramid
+ L.push('<g>'+TALL.map(([x,y],i)=>`<rect x="${x-7}" y="${y-38-i*6}" width="14" height="${38+i*6}" fill="#39466e"/><rect x="${x-7}" y="${y-38-i*6}" width="5" height="${38+i*6}" fill="#4d5d90"/>`).join('')+'</g>');
+ L.push('<g transform="translate(505,600)"><rect x="-9" y="-70" width="18" height="70" fill="#5a1d2a"/><rect x="-9" y="-70" width="6" height="70" fill="#8a2a3c"/><path d="M-9 -70 L0 -84 L9 -70Z" fill="var(--red)"/></g>');
+ L.push('<g transform="translate(505,905)"><ellipse rx="34" ry="22" fill="#2a2433" stroke="#6b5a7a" stroke-width="3"/><ellipse rx="18" ry="11" fill="#1c1a24"/></g>');
+ L.push('<g transform="translate(560,975)"><path d="M-24 10 L0 -26 L24 10Z" fill="#3c3550"/><path d="M0 -26 L24 10 L4 10Z" fill="#00000040"/></g>');
+ // labels for landmarks
+ const LM=[[300,250,'Arasaka Waterfront','start'],[455,200,'Northside','middle'],[470,420,'Kabuki','middle'],[350,415,'Little China','middle'],[670,285,'Japantown','middle'],[770,330,'North Oak','middle'],[640,520,'Charter Hill','middle'],[335,520,'Downtown','middle'],[540,640,'Corpo Plaza','middle'],[350,680,'Wellsprings','middle'],[430,790,'The Glen','middle'],[630,690,'Arroyo','middle'],[780,700,'Rancho Coronado','middle'],[280,980,'West Wind Estate','middle'],[400,848,'Coastview','middle'],[120,1060,'','start'],[900,90,'North Badlands','middle'],[920,620,'East Badlands','middle'],[740,1060,'South Badlands','middle']];
+ L.push('<g class="lm">'+LM.filter(l=>l[2]).map(([x,y,t,a])=>`<text x="${x}" y="${y}" text-anchor="${a}">${t}</text>`).join('')+'</g>');
+ // nodes
+ for(const k in REG){const R=REG[k];
+  L.push(`<g class="node" data-r="${k}" tabindex="0" role="button" aria-label="${R.n}" transform="translate(${R.x},${R.y})"><circle class="ring" r="26"/><circle r="10" fill="${k==='story'?'var(--yel)':k==='dogtown'?'var(--red)':'var(--cyan)'}"/><text class="lbl" y="${k==='badlands'?52:50}" text-anchor="middle">${R.n}</text><g transform="translate(21,-21)"><circle class="bdg" r="16"/><text class="bt" y="6" text-anchor="middle">0</text></g></g>`)}
+ $('map').innerHTML=L.join('');
+ $('map').querySelectorAll('.node').forEach(n=>{const go=()=>{cur=n.dataset.r;$('reg').value=cur;render();if(innerWidth<860)$('head').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};n.addEventListener('click',go);n.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})});
+}
+
+// ---------- UI ----------
+$('cats').innerHTML=Object.entries(CATS).map(([k,[n,c]])=>`<button class="chip" data-c="${k}" aria-pressed="true"><span class="dot" style="background:${c}"></span>${n}</button>`).join('');
+$('cats').querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{const k=b.dataset.c;on.has(k)?on.delete(k):on.add(k);b.setAttribute('aria-pressed',on.has(k));render()}));
+$('reg').innerHTML='<option value="all">All districts</option>'+Object.entries(REG).map(([k,R])=>`<option value="${k}">${R.n}</option>`).join('');
+$('reg').value=cur;$('reg').addEventListener('change',e=>{cur=e.target.value;render()});
+$('q').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase();render()});
+$('hide').addEventListener('click',()=>{hide=!hide;$('hide').setAttribute('aria-pressed',hide);render()});
+$('reset').addEventListener('click',()=>$('conf').classList.add('show'));
+$('no').addEventListener('click',()=>$('conf').classList.remove('show'));
+$('yes').addEventListener('click',()=>{done={};save();$('conf').classList.remove('show');render()});
+$('list').addEventListener('change',e=>{if(e.target.type!=='checkbox')return;const id=e.target.dataset.id;e.target.checked?done[id]=1:delete done[id];save();render()});
+
+function stats(){
+ const cnt=f=>{const a=items.filter(f);return[a.filter(i=>done[i.id]).length,a.length]};
+ const set=(s,m,[a,b])=>{$(s).textContent=a+'/'+b;$(m).style.width=(b?a/b*100:0)+'%'};
+ set('sIc','mIc',cnt(i=>i.c==='ic'));set('sMi','mMi',cnt(i=>i.c==='mi'));set('sAll','mAll',cnt(()=>true));
+ $('map').querySelectorAll('.node').forEach(n=>{const r=n.dataset.r,left=items.filter(i=>i.r===r&&!done[i.id]).length;
+  n.classList.toggle('on',r===cur);const b=n.querySelector('.bdg');b.classList.toggle('done',left===0);n.querySelector('.bt').textContent=left===0?'✓':left})}
+
+function render(){
+ stats();
+ const R=REG[cur];
+ let vis=items.filter(i=>(cur==='all'||i.r===cur)&&on.has(i.c)&&!(hide&&done[i.id])&&(!q||(i.t+' '+i.d).toLowerCase().includes(q)));
+ if(q&&cur!=='all'&&!vis.length){vis=items.filter(i=>on.has(i.c)&&!(hide&&done[i.id])&&(i.t+' '+i.d).toLowerCase().includes(q))}
+ const inR=items.filter(i=>cur==='all'||i.r===cur),got=inR.filter(i=>done[i.id]).length;
+ $('head').innerHTML=`<div class="rhead"><h2>${cur==='all'?'All of Night City':esc(R.n)}</h2><small>${got}/${inR.length} found</small></div><p class="blurb">${cur==='all'?'Every item on the map.':esc(R.b)}</p>`;
+ if(!vis.length){$('list').innerHTML='<p class="empty">Nothing matches. Try another category or district, or turn off "Hide found".</p>';return}
+ let html='';
+ for(const [k,[n,c,pl]] of Object.entries(CATS)){const g=vis.filter(i=>i.c===k);if(!g.length)continue;
+  html+=`<div class="cat" style="color:${c}">${pl}</div>`+g.map(i=>`<div class="item${done[i.id]?' done':''}"><input type="checkbox" id="${i.id}" data-id="${i.id}" ${done[i.id]?'checked':''}><label for="${i.id}"><div class="t">${esc(i.t)}</div><div class="d">${esc(i.d)}</div><div class="tags"><span class="tag" style="color:${c}">${n}</span>${cur==='all'||(q&&i.r!==cur)?`<span class="tag ref">${esc(REG[i.r].n)}</span>`:''}<span class="tag ref">${i.ch==='R'?'Secrets page':'Ch. '+i.ch}</span></div></label></div>`).join('')}
+ $('list').innerHTML=html;
+}
+drawMap();render();
+}
+</script>
+</body>
+</html>
